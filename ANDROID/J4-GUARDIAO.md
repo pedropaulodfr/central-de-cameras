@@ -5,6 +5,33 @@
 
 ---
 
+## ATENCAO: a porta 8080 pertence ao Space Apps
+
+O **J4 Core tambem e o servidor do projeto Space Apps**
+(`D:\Documentos\projects\SpaceAppsPage`). La, a porta **8080** e do
+`~/site/server.py`, publicado pelo Cloudflare Tunnel `j4core` em:
+
+| Dominio | O que serve |
+|---|---|
+| `spaceapps.online` e `www.spaceapps.online` | Loja Space Apps |
+| `dash.spaceapps.online` | Painel de monitoramento do aparelho |
+| `spaceapps.online/casa-3d/` | Pagina da Casa 3D |
+
+**A Central de Cameras usa a porta 8090** e o tunel SSH do serveo
+(`cameraspedro.serveousercontent.com`). Ela **nao encosta** na 8080 nem no
+Cloudflare do Space Apps.
+
+> Historico: em 27/11/2026 a central subiu na 8080 e o tunel do Space Apps
+> passou a servir a pagina das cameras nos tres dominios. Corrigido movendo a
+> central para a 8090.
+
+### Regras para nao repetir o erro
+
+1. **Nunca** usar `--port 8080` no `server.js` desta central
+2. **Nunca** rodar `pkill cloudflared` no J4: isso derruba o tunel do Space Apps
+3. Para reiniciar o Space Apps: `~/watchdog.sh` (ele ja cuida) ou `~/start-tunnel.sh`
+4. Antes de subir servico novo no J4, conferir a porta:
+   `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8080/api/stats`
 ## Resumo
 
 | Peça | Situação |
@@ -24,7 +51,7 @@ Celular (fora de casa)
       │  HTTPS
       ▼
 serveo.net  ◀── SSH reverso ──  J4 Core (Termux)
-                                    │  gateway :8080
+                                    │  gateway :8090
                                     │  relay.js
                                     ▼
                                Câmeras (rede local)
