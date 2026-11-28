@@ -65,6 +65,8 @@ minutos** — inviável para uso real.
 
 Token do gateway: **`j4teste2026`**
 
+**URL publica (fixa): `https://cameraspedro.serveousercontent.com`
+
 ---
 
 ## Como usar no dia a dia
@@ -76,10 +78,19 @@ Token do gateway: **`j4teste2026`**
 3. Endereço: a URL que estiver em `~/url-atual.txt` no J4
 4. Token: `j4teste2026`
 
-### Se a URL mudar
+### URL fixa (ja configurada)
 
-O túnel reconecta sozinho quando cai, mas **a URL muda a cada reconexão**
-(limitação de serviços gratuitos sem conta). Para ver a atual:
+A chave SSH do aparelho foi registrada no serveo, entao o subdominio e
+**sempre o mesmo**:
+
+```
+https://cameraspedro.serveousercontent.com
+```
+
+O `cameraspedro.serveo.net` tambem responde, mas redireciona (302) para o
+endereco acima. Use o `.serveousercontent.com` direto no app.
+
+Se ainda quiser conferir o que o aparelho registrou:
 
 ```bash
 # no Termux do J4
@@ -114,20 +125,20 @@ termux-wake-lock
 | Bateria carregando 24h | Desgasta a bateria | TV Box (sem bateria) é melhor a longo prazo |
 | `modo: copy` | ~2-4 Mbps por câmera | Sem GPU no celular não dá para transcodificar |
 
-### Para URL fixa (recomendado)
+### URL fixa — já configurada
 
-O serveo pede registro da chave para aceitar subdomínio fixo:
-
-1. A chave já foi gerada no aparelho (`~/.ssh/id_ed25519.pub`)
-2. Acesse `https://console.serveo.net/ssh/keys?add=<sua-chave>` e entre com
-   Google ou GitHub
-3. Depois rode:
+A chave SSH do aparelho foi registrada no serveo, então o subdomínio é sempre
+o mesmo. O `tunel-auto.sh` já usa essa configuração:
 
 ```bash
-ssh -R cameraspedro:80:localhost:8080 serveo.net
+~/tunel-auto.sh              # usa cameraspedro por padrão
+~/tunel-auto.sh outrosub     # se quiser outro subdomínio
 ```
 
-A URL passa a ser `https://cameraspedro.serveo.net`, **sempre a mesma**.
+Resultado: `https://cameraspedro.serveousercontent.com`, sempre igual.
+
+> O serveo responde também em `cameraspedro.serveo.net`, mas com redirecionamento
+> (302). Use o endereço `.serveousercontent.com` no app para evitar idas e voltas.
 
 ---
 
