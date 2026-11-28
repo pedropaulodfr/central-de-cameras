@@ -1,127 +1,159 @@
-# Galaxy J4 Core como guardião — resultado do teste
+# Galaxy J4 Core como guardião — funcionando
 
-Teste feito em 27/11/2026 no aparelho `SM-J410G` (Galaxy J4 Core), conectado por
-USB, com a rede das câmeras em `192.168.0.0/24`.
-
----
-
-## Resultado em uma linha
-
-O **gateway roda no J4** e serve as 3 câmeras — mas **o túnel do Cloudflare não
-funcionou** dentro do Termux. Para o acesso de fora de casa ainda falta uma
-peça (veja [Saída recomendada](#saída-recomendada)).
+> Testado e validado em 27/11/2026 no `SM-J410G` (Galaxy J4 Core).
+> **Resultado: as câmeras são acessíveis de fora da rede, sem PC.**
 
 ---
 
-## O que funcionou
+## Resumo
 
-| Item | Situação |
+| Peça | Situação |
 |---|---|
-| Termux (já instalado, v0.118.3) | ✅ |
-| Upgrade dos 75 pacotes pendentes | ✅ |
-| Node.js v26.13.1 | ✅ |
-| ffmpeg 9.1 | ✅ |
-| Gateway rodando (`server.js` + `relay.js`) | ✅ |
-| As 3 câmeras ao vivo (modo `copy`) | ✅ |
-| HLS servido pela rede local | ✅ |
-| Consumo de RAM | ~75 MB (node 29 + 3× ffmpeg) |
+| Gateway rodando no J4 (Termux) | ✅ |
+| As 3 câmeras ao vivo | ✅ |
+| Acesso pela rede local | ✅ |
+| **Acesso de fora da rede** | ✅ via túnel SSH (serveo.net) |
+| Consumo de RAM | ~75 MB |
 
-O gateway respondendo na rede:
+---
+
+## Como funciona
 
 ```
-http://192.168.0.6:8080/api/cameras
-  icsee            ao vivo
-  yoosee-cozinha   ao vivo
-  yoosee-sala      ao vivo
+Celular (fora de casa)
+      │  HTTPS
+      ▼
+serveo.net  ◀── SSH reverso ──  J4 Core (Termux)
+                                    │  gateway :8080
+                                    │  relay.js
+                                    ▼
+                               Câmeras (rede local)
 ```
 
-Memória do aparelho durante o uso: `879 MB` total, `328 MB` disponível. Coube.
+O J4 mantém uma conexão SSH de saída para o `serveo.net`. O serveo publica uma
+URL HTTPS pública que entra por esse túnel até o gateway rodando no próprio J4.
+
+Nada é aberto no roteador e não depende do PC.
 
 ---
 
-## O que NÃO funcionou
+## Por que serveo e não Cloudflare
 
-**O túnel `cloudflared` no Termux.** Ele conecta ao Cloudflare e registra a
-conexão, mas todo acesso à URL pública retorna **404** ou **530** — mesmo com um
-servidor HTTP mínimo de teste (isolando o gateway).
+O `cloudflared` **não funciona** no Termux deste aparelho: conecta ao Cloudflare
+mas toda URL pública responde 404/530. Testado com `proot` (quebrou), com
+`PROOT_NO_SECCOMP`, com `SSL_CERT_FILE`, com origem por loopback e por IP, com
+`--protocol http2` e `--edge-ip-version 4`. Nenhum funcionou, inclusive com um
+servidor HTTP mínimo de teste — o problema é o binário Go no Android.
 
-Tentativas feitas, todas sem sucesso:
+O **SSH usa o resolvedor do Android** (o mesmo do `curl`, que funciona), então
+o túnel reverso passa sem gambiarra.
 
-| Tentativa | Resultado |
+O `localhost.run` também funciona, mas **rotaciona o domínio a cada poucos
+minutos** — inviável para uso real.
+
+---
+
+## O que está rodando no aparelho
+
+| Item | Onde |
 |---|---|
-| `cloudflared` direto | Falha de DNS: `/etc/resolv.conf` não existe no Android |
-| `termux-chroot` (proot completo) | DNS ok, mas proot quebra (`assertion IS_IN_SYSENTER`) |
-| `PROOT_NO_SECCOMP=1` + chroot | Conecta, mas 404/530 |
-| `SSL_CERT_FILE` apontado | Resolveu o erro de certificado; 404 continuou |
-| Origem por `127.0.0.1` e por `192.168.0.6` | 404 / 530 nos dois |
-| `--protocol http2` em vez de quic | 404 |
-| `--edge-ip-version 4` (forçar IPv4) | 404 |
+| Gateway | `~/gateway/` — `server.js`, `relay.js`, `cameras.json` |
+| Log do gateway | `~/gateway/gw.log` |
+| Túnel SSH | `~/tunel-auto.sh` (loop com reconexão automática) |
+| URL pública atual | `~/url-atual.txt` |
+| Log do túnel | `~/tunel-auto.log` e `~/ssh.log` |
 
-O `server.js` continua servindo normalmente na rede durante todos esses testes —
-o problema é exclusivamente o túnel.
+Token do gateway: **`j4teste2026`**
 
 ---
 
-## Por que falhou (hipóteses)
+## Como usar no dia a dia
 
-1. **Ambiente Android**: o `cloudflared` é um binário Go estático que espera um
-   `/etc/resolv.conf` e capacidades que o Android não oferece a apps sem root.
-   O `proot` contorna o DNS, mas mexe no `ptrace` — o log mostra o ICMP proxy
-   desabilitado por falta de permissão.
-2. **Quick tunnel instável**: os túneis sem conta na Cloudflare não têm garantia
-   de disponibilidade (o próprio log avisa).
-3. **Volume de testes**: vários túneis foram criados em poucos minutos, o que
-   pode ter acionado limite da Cloudflare.
+### No celular que vai assistir
 
----
+1. Abra o app **Central de Câmeras**
+2. Engrenagem → modo **Remoto**
+3. Endereço: a URL que estiver em `~/url-atual.txt` no J4
+4. Token: `j4teste2026`
 
-## Saída recomendada
+### Se a URL mudar
 
-Para o J4 funcionar como guardião, troque o Cloudflare Tunnel por **Tailscale**:
-
-1. Instale o app **Tailscale** no J4 (Play Store) e entre com a mesma conta
-2. Instale o Tailscale no celular que vai assistir (Redmi)
-3. O J4 recebe um IP fixo `100.x.y.z` — acesse `http://100.x.y.z:8080` no app,
-   no modo **Remoto**, com o token
-
-Por que tende a funcionar melhor:
-
-- O Tailscale no Android é um **app nativo** (VPN service), não um binário
-  dentro do Termux — sem depender de `/etc/resolv.conf`
-- Não usa quick tunnel: a URL/IP é estável
-- Criptografia de ponta a ponta, sem expor nada à internet pública
-
-Limitação: os dois aparelhos precisam ter o Tailscale instalado e a mesma conta.
-
----
-
-## Como está o aparelho agora
-
-- Gateway rodando em `http://192.168.0.6:8080` (token `j4teste2026`)
-- Arquivos em `~/gateway/` (server.js, relay.js, cameras.json, index.html)
-- Scripts: `~/gateway/start.sh` (sobe o gateway), `~/tunel.sh` (tentativa de túnel)
-- `cloudflared` em `~/cloudflared` (arm 32 bits, já existia)
-- Nada foi apagado do Termux que já existia antes (lubribot etc. intactos)
-
-### Para reiniciar o gateway depois de desligar o celular
+O túnel reconecta sozinho quando cai, mas **a URL muda a cada reconexão**
+(limitação de serviços gratuitos sem conta). Para ver a atual:
 
 ```bash
-# abra o Termux e rode:
-~/gateway/start.sh j4teste2026
-termux-wake-lock
+# no Termux do J4
+cat ~/url-atual.txt
 ```
+
+Ou pelo USB:
+
+```powershell
+adb shell "run-as com.termux cat /data/data/com.termux/files/home/url-atual.txt"
+```
+
+### Se o celular reiniciar
+
+Abra o Termux e rode:
+
+```bash
+termux-wake-lock
+~/gateway/start.sh j4teste2026 &
+~/tunel-auto.sh &
+```
+
+---
+
+## Limitações honestas
+
+| Limitação | Impacto | Como resolver de vez |
+|---|---|---|
+| URL muda ao reconectar | Precisa atualizar no app | Registrar a chave no serveo (1 login Google/GitHub) para subdomínio fixo |
+| Android pode matar o Termux | Túnel para | `termux-wake-lock` + desativar otimização de bateria |
+| Reinício do celular | Nada sobe sozinho | Abrir o Termux e rodar os 2 comandos |
+| Bateria carregando 24h | Desgasta a bateria | TV Box (sem bateria) é melhor a longo prazo |
+| `modo: copy` | ~2-4 Mbps por câmera | Sem GPU no celular não dá para transcodificar |
+
+### Para URL fixa (recomendado)
+
+O serveo pede registro da chave para aceitar subdomínio fixo:
+
+1. A chave já foi gerada no aparelho (`~/.ssh/id_ed25519.pub`)
+2. Acesse `https://console.serveo.net/ssh/keys?add=<sua-chave>` e entre com
+   Google ou GitHub
+3. Depois rode:
+
+```bash
+ssh -R cameraspedro:80:localhost:8080 serveo.net
+```
+
+A URL passa a ser `https://cameraspedro.serveo.net`, **sempre a mesma**.
 
 ---
 
 ## Comandos úteis (via USB)
 
 ```powershell
-# subir o gateway
-adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/bash /data/data/com.termux/files/home/gateway/start.sh SEU_TOKEN"
+# reiniciar o gateway
+adb shell "run-as com.termux /data/data/com.termux/files/usr/bin/bash /data/data/com.termux/files/home/gateway/start.sh j4teste2026"
 
-# ver o log
-adb shell "run-as com.termux cat /data/data/com.termux/files/home/gateway/gw.log"
+# ver a URL pública atual
+adb shell "run-as com.termux cat /data/data/com.termux/files/home/url-atual.txt"
+
+# ver o log do túnel
+adb shell "run-as com.termux tail -5 /data/data/com.termux/files/home/tunel-auto.log"
 
 # testar do PC
-curl http://192.168.0.6:8080/api/ping
+curl https://SUA-URL-AQUI/api/ping
+```
+
+---
+
+## Verificação feita
+
+```
+GET /api/ping      -> {"ok":true,"versao":"1.0","Cameras":3}
+GET /api/cameras   -> icsee ao vivo | yoosee-cozinha ao vivo | yoosee-sala ao vivo
+GET /hls/*         -> segmentos de 40-143 KB em ~1,5 s
+App no aparelho    -> modo "remoto", 3 câmeras "ao vivo", vídeo em tempo real
 ```
