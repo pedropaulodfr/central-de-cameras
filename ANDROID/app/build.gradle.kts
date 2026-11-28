@@ -16,8 +16,8 @@ android {
         // Galaxy J4 Core roda Android 8.1 (API 27).
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
 
         // As arquiteturas ficam definidas em `splits`, abaixo. Não usar
         // ndk.abiFilters junto com splits: o Gradle recusa a combinação.

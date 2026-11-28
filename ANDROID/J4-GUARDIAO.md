@@ -92,7 +92,7 @@ minutos** — inviável para uso real.
 
 Token do gateway: **`j4teste2026`**
 
-**URL publica (fixa): `https://cameraspedro.serveousercontent.com`
+**URL publica (fixa): `https://cameras.spaceapps.online`
 
 ---
 
@@ -111,7 +111,7 @@ A chave SSH do aparelho foi registrada no serveo, entao o subdominio e
 **sempre o mesmo**:
 
 ```
-https://cameraspedro.serveousercontent.com
+https://cameras.spaceapps.online
 ```
 
 O `cameraspedro.serveo.net` tambem responde, mas redireciona (302) para o
@@ -162,7 +162,7 @@ o mesmo. O `tunel-auto.sh` já usa essa configuração:
 ~/tunel-auto.sh outrosub     # se quiser outro subdomínio
 ```
 
-Resultado: `https://cameraspedro.serveousercontent.com`, sempre igual.
+Resultado: `https://cameras.spaceapps.online`, sempre igual.
 
 > O serveo responde também em `cameraspedro.serveo.net`, mas com redirecionamento
 > (302). Use o endereço `.serveousercontent.com` no app para evitar idas e voltas.
@@ -195,3 +195,46 @@ GET /api/cameras   -> icsee ao vivo | yoosee-cozinha ao vivo | yoosee-sala ao vi
 GET /hls/*         -> segmentos de 40-143 KB em ~1,5 s
 App no aparelho    -> modo "remoto", 3 câmeras "ao vivo", vídeo em tempo real
 ```
+
+---
+
+## Migracao para o Cloudflare (28/11/2026)
+
+O tunel SSH do serveo **nao funciona no Android 16**. O Chrome e o app do Redmi
+falham com `ERR_SSL_PROTOCOL_ERROR` / "Problema no certificado HTTPS", embora a
+mesma URL abra normalmente no PC.
+
+Solucao adotada: publicar a central no **mesmo Cloudflare Tunnel do Space Apps**
+(`j4core`), que usa o TLS do Cloudflare e funciona em qualquer Android.
+
+| Dominio | Porta | O que serve |
+|---|---|---|
+| `spaceapps.online` / `www` | 8080 | Loja Space Apps |
+| `dash.spaceapps.online` | 8080 | Monitor do aparelho |
+| `spaceapps.online/casa-3d/` | 8080 | Casa 3D |
+| **`cameras.spaceapps.online`** | **8090** | **Central de Cameras** |
+
+Como foi feito (sem precisar de token da API):
+
+```bash
+# cria o CNAME usando o cert.pem do proprio tunel
+proot -b "$PREFIX/etc/resolv.conf:/etc/resolv.conf" -b /dev -b /proc -b /sys \
+  ~/cloudflared tunnel route dns j4core cameras.spaceapps.online
+
+# adiciona o ingress no ~/.cloudflared/config.yml
+#   - hostname: cameras.spaceapps.online
+#     service: http://127.0.0.1:8090
+
+# reinicia o tunel (sempre via proot, nunca solto)
+~/start-tunnel.sh
+```
+
+O serveo foi desativado. O script `~/tunel-auto.sh` continua no aparelho como
+alternativa, mas nao e mais iniciado.
+
+### App v2.1
+
+O app ganhou reconexao automatica: quando o stream falha por instabilidade, ele
+tenta de novo ate 6 vezes, com 3 s de intervalo. O timeout de leitura subiu de
+18 s para 35 s (o tunel pode demorar). Sem isso, o tile ficava travado em
+"sem sinal" mesmo com o gateway saudavel.

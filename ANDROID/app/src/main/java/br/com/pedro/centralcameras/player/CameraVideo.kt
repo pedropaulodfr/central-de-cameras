@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,11 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private const val MAX_TENTATIVAS = 6
+private const val DELAY_RECONEXAO_MS = 3_000L
 
 /** Estado de reprodução, traduzido para o que a interface mostra. */
 enum class EstadoVideo { Carregando, Reproduzindo, Erro }
@@ -130,12 +136,28 @@ private fun HlsVideo(
     val contexto = LocalContext.current
     var estado by remember(url) { mutableStateOf(EstadoVideo.Carregando) }
 
+    // Tentativas de reconexão: o HLS pode falhar por instabilidade da rede
+    // (inclusive no túnel) e o player não se recupera sozinho.
+    val escopo = rememberCoroutineScope()
+    var tentativa by remember(url) { mutableStateOf(0) }
+    var tentativasFeitas by remember(url) { mutableStateOf(0) }
+
+    fun agendarReconexao() {
+        if (tentativasFeitas >= MAX_TENTATIVAS) return
+        tentativasFeitas++
+        escopo.launch {
+            delay(DELAY_RECONEXAO_MS)
+            tentativa++
+        }
+    }
+
     val fabricaDados = remember(url, cabecalhos) {
         DefaultHttpDataSource.Factory()
             .setDefaultRequestProperties(cabecalhos)
             .setAllowCrossProtocolRedirects(true)
-            .setConnectTimeoutMs(12_000)
-            .setReadTimeoutMs(18_000)
+            .setConnectTimeoutMs(15_000)
+            // Túnel + HLS pode demorar; 18 s era pouco.
+            .setReadTimeoutMs(35_000)
             .setUserAgent(cabecalhos["User-Agent"] ?: "CentralCameras-Android/1.0")
     }
 
@@ -154,7 +176,7 @@ private fun HlsVideo(
         onDispose { player.release() }
     }
 
-    LaunchedEffect(url) {
+    LaunchedEffect(url, tentativa) {
         estado = EstadoVideo.Carregando
         aoMudarEstado(estado)
         try {
@@ -166,6 +188,7 @@ private fun HlsVideo(
         } catch (e: Exception) {
             estado = EstadoVideo.Erro
             aoMudarEstado(estado)
+            agendarReconexao()
         }
     }
 
@@ -176,6 +199,7 @@ private fun HlsVideo(
                     Player.STATE_READY -> {
                         estado = EstadoVideo.Reproduzindo
                         aoMudarEstado(estado)
+                        tentativasFeitas = 0
                     }
                     Player.STATE_BUFFERING -> {
                         estado = EstadoVideo.Carregando
@@ -191,6 +215,7 @@ private fun HlsVideo(
             override fun onPlayerError(erro: PlaybackException) {
                 estado = EstadoVideo.Erro
                 aoMudarEstado(estado)
+                agendarReconexao()
             }
         }
         player.addListener(ouvinte)
